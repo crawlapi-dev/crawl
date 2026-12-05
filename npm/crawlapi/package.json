@@ -1,0 +1,48 @@
+{
+  "name": "crawlapi",
+  "version": "0.1.0",
+  "mcpName": "dev.crawlapi/crawl",
+  "description": "crawl: turn any web page into clean markdown or structured JSON",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://crawlapi.dev",
+  "bugs": {
+    "url": "https://github.com/crawlapi-dev/crawl/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/crawlapi-dev/crawl.git"
+  },
+  "keywords": [
+    "crawlapi",
+    "cli",
+    "mcp",
+    "mcp-server",
+    "web-scraping",
+    "markdown",
+    "json",
+    "crawler",
+    "ai-agents",
+    "pdf"
+  ],
+  "bin": {
+    "crawl": "bin/crawl.js",
+    "crawlapi": "bin/crawl.js"
+  },
+  "files": [
+    "bin/crawl.js",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@crawlapi/cli-darwin-arm64": "0.1.0",
+    "@crawlapi/cli-darwin-x64": "0.1.0",
+    "@crawlapi/cli-linux-x64-musl": "0.1.0",
+    "@crawlapi/cli-linux-arm64-musl": "0.1.0",
+    "@crawlapi/cli-win32-x64": "0.1.0",
+    "@crawlapi/cli-win32-arm64": "0.1.0"
+  }
+}

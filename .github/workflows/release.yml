@@ -1,0 +1,407 @@
+name: release
+
+# A `v*` tag builds, publishes and then installs crawl the way users do. Run by hand, it only
+# checks and builds every target, so a release can be proven before it is tagged.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TOOLCHAIN: '1.100.0'
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt,clippy && rustup default "$RUST_TOOLCHAIN"
+      - name: Every manifest names the crate's version
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name == "crawlapi") | .version')"
+          failed=0
+          same() {
+            if [ "$2" != "$version" ]; then
+              echo "::error::$1 is $2, Cargo.toml is $version"
+              failed=1
+            fi
+          }
+          same npm/crawlapi/package.json "$(jq -r .version npm/crawlapi/package.json)"
+          for pinned in $(jq -r '.optionalDependencies[]' npm/crawlapi/package.json); do
+            same 'npm/crawlapi/package.json optionalDependencies' "$pinned"
+          done
+          same server.json "$(jq -r .version server.json)"
+          same 'server.json packages' "$(jq -r '.packages[0].version' server.json)"
+          same plugin.json "$(jq -r .version plugin.json)"
+          same .claude-plugin/plugin.json "$(jq -r .version .claude-plugin/plugin.json)"
+          same .cursor-plugin/plugin.json "$(jq -r .version .cursor-plugin/plugin.json)"
+          same gemini-extension.json "$(jq -r .version gemini-extension.json)"
+          same skills/crawlapi-cli/SKILL.md "$(sed -n 's/^  version: "\(.*\)"$/\1/p' skills/crawlapi-cli/SKILL.md)"
+          same mcp/SKILL.md "$(sed -n 's/^  version: "\(.*\)"$/\1/p' mcp/SKILL.md)"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            same "tag $GITHUB_REF_NAME" "${GITHUB_REF_NAME#v}"
+          fi
+          exit "$failed"
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Install cargo-deny
+        run: |
+          url="https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.0/cargo-deny-0.22.0-x86_64-unknown-linux-musl.tar.gz"
+          want="98c56e6a408bfa5c3c60744b6015aaa6aa08f743fdeb88386d06fca035bb1786"
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$RUNNER_TEMP/cargo-deny.tar.gz" "$url"
+          echo "$want  $RUNNER_TEMP/cargo-deny.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cargo-deny.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 cargo-deny-0.22.0-x86_64-unknown-linux-musl/cargo-deny
+          "$RUNNER_TEMP/cargo-deny" check
+      - name: Generate THIRD-PARTY-NOTICES.txt
+        run: |
+          cargo fetch --locked
+          python3 - <<'PY' > "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          import hashlib, json, subprocess
+          from collections import defaultdict
+          from pathlib import Path
+
+          meta = json.loads(subprocess.check_output(
+              ["cargo", "metadata", "--format-version", "1", "--locked"]
+          ))
+          by_id = {p["id"]: p for p in meta["packages"]}
+          nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+          seen, stack = set(), [meta["resolve"]["root"]]
+          while stack:
+              cur = stack.pop()
+              if cur in seen:
+                  continue
+              seen.add(cur)
+              for dep in nodes[cur]["deps"]:
+                  kinds = [dk.get("kind") for dk in dep.get("dep_kinds", [])]
+                  if not kinds or any(k != "dev" for k in kinds):
+                      stack.append(dep["pkg"])
+
+          pkgs = sorted(
+              (by_id[i] for i in seen if by_id[i]["source"] is not None),
+              key=lambda p: (p["name"], p["version"]),
+          )
+          print("Third-party software notices for crawl\n")
+          print("The crawl binary statically links the following open-source crates:\n")
+          for p in pkgs:
+              lic = p.get("license") or "See license file"
+              repo = f" ({p['repository']})" if p.get("repository") else ""
+              print(f"- {p['name']} {p['version']} — {lic}{repo}")
+
+          groups = defaultdict(list)
+          texts = {}
+          for p in pkgs:
+              label = f"{p['name']} {p['version']}"
+              root = Path(p["manifest_path"]).parent
+              for f in sorted(root.iterdir()):
+                  if f.is_file() and f.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")):
+                      body = f.read_text(errors="replace").strip()
+                      if body:
+                          digest = hashlib.sha256(body.encode()).hexdigest()
+                          texts[digest] = body
+                          groups[digest].append(f"{label} ({f.name})")
+
+          for digest in sorted(groups, key=lambda d: groups[d][0]):
+              print("\n" + "=" * 78)
+              print("Applies to:\n" + "\n".join(f"  - {item}" for item in groups[digest]))
+              print("-" * 78 + "\n")
+              print(texts[digest])
+          PY
+          test -s "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/THIRD-PARTY-NOTICES.txt
+          if-no-files-found: error
+      - run: cargo publish --dry-run --locked
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, runner: macos-15, archive: tar.gz }
+          - { target: x86_64-apple-darwin, runner: macos-15-intel, archive: tar.gz }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04, archive: tar.gz }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, archive: tar.gz }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025, archive: zip, ext: .exe, rustflags: '-C target-feature=+crt-static' }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm, archive: zip, ext: .exe, rustflags: '-C target-feature=+crt-static' }
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Windows binaries carry the C runtime, so they start without a Visual C++ redistributable.
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: musl toolchain
+        if: contains(matrix.target, 'linux-musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target ${{ matrix.target }} && rustup default "$RUST_TOOLCHAIN"
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: The binary runs on its own platform
+        run: |
+          bin="target/${{ matrix.target }}/release/crawl${{ matrix.ext }}"
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          test "$("$bin" --version)" = "crawl $version"
+          "$bin" help > /dev/null
+          "$bin" help exit-codes > /dev/null
+          case "${{ matrix.target }}" in
+            *linux-musl) ldd "$bin" 2>&1 | grep -q -E 'statically linked|not a dynamic executable' ;;
+          esac
+          ls -l "$bin"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/notices
+      - name: Package
+        run: |
+          name="crawl-${{ matrix.target }}"
+          bin="target/${{ matrix.target }}/release/crawl${{ matrix.ext }}"
+          stage="$RUNNER_TEMP/$name"
+          mkdir -p "$stage" dist "bin/${{ matrix.target }}"
+          cp "$bin" LICENSE-MIT LICENSE-APACHE README.md "$RUNNER_TEMP/notices/THIRD-PARTY-NOTICES.txt" "$stage/"
+          ls "$stage"
+          cp "$bin" "bin/${{ matrix.target }}/"
+          if [ "${{ matrix.archive }}" = zip ]; then
+            (cd "$stage" && 7z a -tzip -mx=9 "$GITHUB_WORKSPACE/dist/$name.zip" crawl.exe LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.txt README.md)
+          else
+            tar -cf - -C "$stage" crawl LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.txt README.md | gzip -9n > "dist/$name.tar.gz"
+          fi
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.target }}
+          path: |
+            dist/
+            bin/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: build-*
+          path: built
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: built/notices
+      - name: Checksums
+        working-directory: built/dist
+        run: sha256sum crawl-* > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: built/dist/*
+      - name: GitHub release (a draft until every file is up, so latest/download never breaks)
+        working-directory: built/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          crawl $version
+
+          \`\`\`bash
+          curl -fsSL https://crawlapi.dev/install.sh | sh     # macOS, Linux
+          brew install crawlapi-dev/tap/crawlapi              # macOS, Linux
+          npm i -g crawlapi                                   # or: npx crawlapi example.com
+          irm https://crawlapi.dev/install.ps1 | iex          # Windows
+          cargo install crawlapi --locked                     # from source
+          \`\`\`
+
+          Verify a download: \`sha256sum --ignore-missing -c SHA256SUMS\`, or \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`.
+          NOTES
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "crawl $version" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh release upload "$GITHUB_REF_NAME" crawl-* SHA256SUMS --clobber
+          expected="$(printf '%s\n' crawl-* SHA256SUMS | sort)"
+          uploaded="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | sort)"
+          if [ "$uploaded" != "$expected" ]; then
+            printf 'uploaded:\n%s\nexpected:\n%s\n' "$uploaded" "$expected"
+            exit 1
+          fi
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: npm (trusted publishing with provenance; NPM_TOKEN only for a package's first version)
+        run: |
+          npm install -g npm@11
+          if [ -n "$NPM_TOKEN" ]; then
+            npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
+          fi
+          node npm/stage.mjs built/bin npm-out built/notices/THIRD-PARTY-NOTICES.txt
+          publish() {
+            name="$(jq -r .name "$1/package.json")"
+            version="$(jq -r .version "$1/package.json")"
+            if npm view "$name@$version" version > /dev/null 2>&1; then
+              echo "$name@$version is already published"
+            else
+              npm publish "$1" --provenance --access public
+            fi
+          }
+          for dir in npm-out/cli-*; do publish "$dir"; done
+          publish npm-out/crawlapi
+      - run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
+      - name: crates.io trusted publishing
+        id: crates
+        if: env.CARGO_REGISTRY_TOKEN == ''
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ env.CARGO_REGISTRY_TOKEN || steps.crates.outputs.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if curl -fsS -A 'crawlapi-release (support@crawlapi.dev)' "https://crates.io/api/v1/crates/crawlapi/$version" > /dev/null; then
+            echo "crawlapi $version is already on crates.io"
+          else
+            cargo publish --locked
+          fi
+      - name: Homebrew tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          sum() { awk -v name="crawl-$1.tar.gz" '$2 == name { print $1 }' built/dist/SHA256SUMS; }
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          cat > crawlapi.rb <<FORMULA
+          class Crawlapi < Formula
+            desc "Turn any web page into clean markdown or structured JSON"
+            homepage "https://crawlapi.dev"
+            version "$version"
+            license any_of: ["MIT", "Apache-2.0"]
+
+            on_macos do
+              on_arm do
+                url "$url/crawl-aarch64-apple-darwin.tar.gz"
+                sha256 "$(sum aarch64-apple-darwin)"
+              end
+              on_intel do
+                url "$url/crawl-x86_64-apple-darwin.tar.gz"
+                sha256 "$(sum x86_64-apple-darwin)"
+              end
+            end
+            on_linux do
+              on_arm do
+                url "$url/crawl-aarch64-unknown-linux-musl.tar.gz"
+                sha256 "$(sum aarch64-unknown-linux-musl)"
+              end
+              on_intel do
+                url "$url/crawl-x86_64-unknown-linux-musl.tar.gz"
+                sha256 "$(sum x86_64-unknown-linux-musl)"
+              end
+            end
+
+            def install
+              bin.install "crawl"
+              bin.install_symlink "crawl" => "crawlapi"
+              prefix.install "THIRD-PARTY-NOTICES.txt"
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/crawl --version")
+            end
+          end
+          FORMULA
+          gh auth setup-git
+          gh repo clone crawlapi-dev/homebrew-tap tap
+          mkdir -p tap/Formula
+          cp crawlapi.rb tap/Formula/crawlapi.rb
+          cd tap
+          git add Formula/crawlapi.rb
+          if git diff --cached --quiet; then
+            echo "the formula already names $version"
+            exit 0
+          fi
+          git -c user.name='crawlapi release' -c user.email='support@crawlapi.dev' commit -m "crawlapi $version"
+          git push origin HEAD:main
+
+  verify:
+    if: github.event_name == 'push'
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - name: install.sh
+        if: runner.os != 'Windows'
+        run: |
+          want="crawl ${GITHUB_REF_NAME#v}"
+          curl -fsSL --retry 3 https://crawlapi.dev/install.sh | sh -s -- --dir "$RUNNER_TEMP/bin"
+          test "$("$RUNNER_TEMP/bin/crawl" --version)" = "$want"
+          test "$("$RUNNER_TEMP/bin/crawlapi" --version)" = "$want"
+      - name: install.ps1 in PowerShell 7
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          irm https://crawlapi.dev/install.ps1 | iex
+          $got = & "$env:LOCALAPPDATA\crawlapi\bin\crawl.exe" --version
+          if ($got -ne "crawl $($env:GITHUB_REF_NAME.Substring(1))") { throw "got $got" }
+      - name: install.ps1 in Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          irm https://crawlapi.dev/install.ps1 | iex
+          $got = & "$env:LOCALAPPDATA\crawlapi\bin\crawlapi.exe" --version
+          if ($got -ne "crawl $($env:GITHUB_REF_NAME.Substring(1))") { throw "got $got" }
+      - name: npm
+        run: |
+          want="crawl ${GITHUB_REF_NAME#v}"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            got="$(npx --yes "crawlapi@${GITHUB_REF_NAME#v}" --version 2> /dev/null || true)"
+            [ "$got" = "$want" ] && exit 0
+            sleep 15
+          done
+          echo "npx crawlapi printed: $got"
+          exit 1
+      - name: Homebrew
+        if: runner.os == 'macOS'
+        run: |
+          brew install crawlapi-dev/tap/crawlapi
+          test "$(crawl --version)" = "crawl ${GITHUB_REF_NAME#v}"
+      - name: cargo install
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
+          version="${GITHUB_REF_NAME#v}"
+          want="crawl $version"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if cargo install crawlapi --version "$version" --locked --root "$RUNNER_TEMP/cargo"; then
+              test "$("$RUNNER_TEMP/cargo/bin/crawl" --version)" = "$want"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "cargo install crawlapi@$version did not succeed after retries"
+          exit 1

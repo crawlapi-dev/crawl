@@ -1,0 +1,86 @@
+[package]
+name = "crawlapi"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/crawlapi-dev/crawl"
+homepage = "https://crawlapi.dev"
+documentation = "https://docs.crawlapi.dev/cli"
+readme = "README.md"
+description = "Turn any web page into clean markdown or structured JSON"
+keywords = ["scraping", "markdown", "mcp", "crawler", "cli"]
+categories = ["command-line-utilities", "web-programming::http-client"]
+include = [
+    "/src/**/*.rs",
+    "/skills/crawlapi-cli/SKILL.md",
+    "/mcp/SKILL.md",
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/README.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/crawl-{ target }.tar.gz"
+bin-dir = "crawl{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/crawl-{ target }.zip"
+pkg-fmt = "zip"
+
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/crawl-{ target }.zip"
+pkg-fmt = "zip"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "crawl"
+path = "src/main.rs"
+
+[features]
+remote = ["dep:http"]
+
+[dependencies]
+clap = { version = "4.6", features = ["derive", "wrap_help", "suggestions"] }
+clap_complete = "4.6"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "gzip", "http2"] }
+tokio = { version = "1", features = ["rt", "macros", "signal", "time", "sync", "io-std", "io-util"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+anstream = "1"
+anstyle = "1"
+indicatif = "0.18"
+etcetera = "0.11"
+secrecy = { version = "0.10", features = ["serde"] }
+zeroize = "1"
+toml = "0.9"
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+open = "5"
+url = "2"
+percent-encoding = "2"
+sha2 = "0.11"
+libc = "0.2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
+rmcp = { version = "3.8", default-features = false, features = ["server", "transport-io"] }
+schemars = "1"
+getrandom = "0.4"
+http = { version = "1", optional = true }
+
+[dev-dependencies]
+assert_cmd = "2"
+wiremock = "0.6"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

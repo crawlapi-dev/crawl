@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "crawlapi": {
+      "url": "https://mcp.crawlapi.dev/mcp"
+    }
+  }
+}

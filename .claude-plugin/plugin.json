@@ -1,0 +1,22 @@
+{
+  "name": "crawlapi",
+  "displayName": "crawlapi",
+  "version": "0.1.0",
+  "description": "Read public web pages and documents as clean markdown or structured JSON.",
+  "author": {
+    "name": "crawlapi",
+    "email": "support@crawlapi.dev",
+    "url": "https://crawlapi.dev"
+  },
+  "homepage": "https://crawlapi.dev",
+  "privacyPolicyUrl": "https://crawlapi.dev/privacy",
+  "repository": "https://github.com/crawlapi-dev/crawl",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["web-scraping", "markdown", "json", "mcp", "crawler", "pdf"],
+  "mcpServers": {
+    "crawlapi": {
+      "type": "http",
+      "url": "https://mcp.crawlapi.dev/mcp"
+    }
+  }
+}
