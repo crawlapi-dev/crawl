@@ -1,7 +1,7 @@
 {
   "name": "crawlapi",
   "displayName": "crawlapi",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read public web pages and documents as clean markdown or structured JSON.",
   "author": {
     "name": "crawlapi",

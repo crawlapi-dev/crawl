@@ -29,7 +29,7 @@ How the result is printed:
              stdout). Several: one file a page in the folder PATH, named <host>/<path>.md or
              .json, with a journal so a rerun reads only what is left
 
--f says what to read, --json how to print it; they combine: crawl example.com -f json --json
+-f says what to read, --json how to print it; they combine: crawl news.ycombinator.com -f json --json
 Global flags (--json, -q, --no-color) work before or after any command.
 ";
 

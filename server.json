@@ -3,7 +3,7 @@
   "name": "dev.crawlapi/crawl",
   "title": "crawlapi",
   "description": "Read public web pages and documents as clean markdown or structured JSON.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "websiteUrl": "https://crawlapi.dev",
   "repository": {
     "url": "https://github.com/crawlapi-dev/crawl",
@@ -32,7 +32,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "crawlapi",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "runtimeHint": "npx",
       "packageArguments": [
         {

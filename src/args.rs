@@ -19,7 +19,7 @@ const ABOUT: &str = "crawl — turn any web page into clean markdown or structur
 const EXAMPLES: &str = "\
 Examples:
   crawl example.com                       markdown to stdout
-  crawl example.com -f json               the page's data (JSON-LD, tables, product…)
+  crawl news.ycombinator.com -f json      the page's data (JSON-LD, tables, product…)
   crawl example.com --json | jq .usage    full result with credits and request id
   crawl -i urls.txt -o pages/             many pages to files; rerun to resume
   cat urls.txt | crawl -i - --json        stream one JSON result per line

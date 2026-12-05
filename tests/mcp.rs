@@ -345,7 +345,10 @@ async fn sep_2640_skills_and_resources_serve_verified_manifest_and_reject_unknow
     assert_eq!(entry["frontmatter"]["name"], "crawlapi");
     assert_eq!(entry["frontmatter"]["license"], "MIT OR Apache-2.0");
     assert_eq!(entry["frontmatter"]["metadata"]["author"], "crawlapi");
-    assert_eq!(entry["frontmatter"]["metadata"]["version"], "0.1.0");
+    assert_eq!(
+        entry["frontmatter"]["metadata"]["version"],
+        crawlapi::VERSION
+    );
     let manifest = entry["resources"].as_array().unwrap();
     assert_eq!(manifest.len(), 1, "{entry}");
     let file = &manifest[0];

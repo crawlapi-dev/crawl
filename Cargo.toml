@@ -1,6 +1,6 @@
 [package]
 name = "crawlapi"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT OR Apache-2.0"
@@ -14,7 +14,7 @@ categories = ["command-line-utilities", "web-programming::http-client"]
 include = [
     "/src/**/*.rs",
     "/skills/crawlapi-cli/SKILL.md",
-    "/mcp/SKILL.md",
+    "/src/mcp_skill.md",
     "/Cargo.toml",
     "/Cargo.lock",
     "/README.md",

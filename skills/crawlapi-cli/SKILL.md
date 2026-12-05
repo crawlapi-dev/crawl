@@ -5,7 +5,7 @@ license: MIT OR Apache-2.0
 compatibility: Requires the crawl binary on PATH and network access to api.crawlapi.dev.
 metadata:
   author: crawlapi
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # crawl

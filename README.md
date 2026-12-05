@@ -7,15 +7,15 @@ The standalone CLI and local MCP server for [crawlapi](https://crawlapi.dev). Re
 One native Rust binary with no runtime dependencies. `stdout` carries only the page; receipts, progress, and errors go to `stderr`.
 
 ```bash
-crawl example.com                       # markdown on stdout
-crawl example.com -f json               # structured object, tables, JSON-LD, embedded state
-crawl example.com --links               # page links, one per line
-crawl example.com --links --json        # compact JSON with links and usage
-crawl example.com --json | jq .usage    # full API response with credits and request id
-crawl example.com -o pages/example.md   # write to a file (creates folders; -o - writes stdout)
-crawl -i urls.txt -o pages/             # read a URL list; rerun to resume
-cat urls.txt | crawl -i - --json        # one JSON line per page, then a summary
-crawl site docs.example.com -o docs/    # crawl a same-host site breadth first
+crawl example.com                          # markdown on stdout
+crawl news.ycombinator.com -f json         # structured object, tables, JSON-LD, embedded state
+crawl news.ycombinator.com --links         # page links, one per line
+crawl news.ycombinator.com --links --json  # compact JSON with links and usage
+crawl example.com --json | jq .usage       # full API response with credits and request id
+crawl example.com -o pages/example.md      # write to a file (creates folders; -o - writes stdout)
+crawl -i urls.txt -o pages/                # read a URL list; rerun to resume
+cat urls.txt | crawl -i - --json           # one JSON line per page, then a summary
+crawl site docs.example.com -o docs/       # crawl a same-host site breadth first
 ```
 
 Global flags (`--json`, `-q`, `--no-color`) work before or after any command.

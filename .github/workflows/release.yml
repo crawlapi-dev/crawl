@@ -49,7 +49,7 @@ jobs:
           same .cursor-plugin/plugin.json "$(jq -r .version .cursor-plugin/plugin.json)"
           same gemini-extension.json "$(jq -r .version gemini-extension.json)"
           same skills/crawlapi-cli/SKILL.md "$(sed -n 's/^  version: "\(.*\)"$/\1/p' skills/crawlapi-cli/SKILL.md)"
-          same mcp/SKILL.md "$(sed -n 's/^  version: "\(.*\)"$/\1/p' mcp/SKILL.md)"
+          same src/mcp_skill.md "$(sed -n 's/^  version: "\(.*\)"$/\1/p' src/mcp_skill.md)"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             same "tag $GITHUB_REF_NAME" "${GITHUB_REF_NAME#v}"
           fi
