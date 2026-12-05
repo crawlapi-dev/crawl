@@ -158,7 +158,13 @@ jobs:
           "$bin" help > /dev/null
           "$bin" help exit-codes > /dev/null
           case "${{ matrix.target }}" in
-            *linux-musl) ldd "$bin" 2>&1 | grep -q -E 'statically linked|not a dynamic executable' ;;
+            *linux-musl)
+              file "$bin"
+              if readelf -d "$bin" 2>/dev/null | grep -q '(NEEDED)'; then
+                readelf -d "$bin" | grep '(NEEDED)'
+                exit 1
+              fi
+              ;;
           esac
           ls -l "$bin"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
