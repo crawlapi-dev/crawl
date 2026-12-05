@@ -269,7 +269,7 @@ jobs:
             if npm view "$name@$version" version > /dev/null 2>&1; then
               echo "$name@$version is already published"
             else
-              npm publish "$1" --provenance --access public
+              (cd "$1" && npm publish --provenance --access public)
             fi
           }
           for dir in npm-out/cli-*; do publish "$dir"; done
