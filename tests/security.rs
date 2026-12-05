@@ -77,9 +77,7 @@ async fn the_key_is_never_printed_by_a_page_a_failure_the_account_or_doctor() {
         )))
         .mount(&refused.server)
         .await;
-    let down = Rig::start().await;
-    let down_uri = down.server.uri();
-    drop(down.server);
+    let down_uri = "http://127.0.0.1:1";
 
     for debug in [false, true] {
         for rig in [&read, &blocked, &refused] {
@@ -99,7 +97,7 @@ async fn the_key_is_never_printed_by_a_page_a_failure_the_account_or_doctor() {
             );
         }
         let unreachable = with_canary(&read, debug)
-            .env("CRAWLAPI_API_URL", &down_uri)
+            .env("CRAWLAPI_API_URL", down_uri)
             .arg("e.com")
             .output()
             .unwrap();
