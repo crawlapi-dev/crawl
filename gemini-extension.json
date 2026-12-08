@@ -1,7 +1,7 @@
 {
   "name": "crawlapi",
   "version": "0.1.1",
-  "description": "Read public web pages and documents as clean markdown or structured JSON.",
+  "description": "Web scraping API, CLI & MCP server. Turn any URL, JS page, or PDF into clean markdown or JSON.",
   "mcpServers": {
     "crawlapi": {
       "httpUrl": "https://mcp.crawlapi.dev/mcp"
