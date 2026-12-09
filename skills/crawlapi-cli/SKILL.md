@@ -1,11 +1,11 @@
 ---
 name: crawlapi-cli
-description: Read public web pages, documents (PDF, Office, CSV, JSON, RSS/Atom feeds), URL lists, or whole sites as clean markdown or structured JSON with the `crawl` CLI. Use when you have a public URL or site to read, extract structured data/tables from, or collect links from (e.g. "read this page", "scrape these URLs", "crawl these docs", "get pricing/tables from this URL"). Public web URLs only — not local files on disk and not private logged-in dashboards. Failed pages and sign-in walls cost 0 credits.
+description: Web scraping CLI for AI agents — scrape public web pages, documents (PDF, Office, CSV, JSON, RSS/Atom), YouTube videos, X posts, URL lists, or whole sites as clean markdown, structured JSON, or custom JSON Schema (--schema) with the `crawl` CLI. Use when you have a public URL or site to scrape, convert to markdown, extract tables or custom JSON fields from, or collect links from (e.g. "scrape this page", "URL to markdown", "extract JSON schema", "crawl these docs"). Public web URLs only — not local files on disk and not private logged-in dashboards. Failed pages and sign-in walls cost 0 credits.
 license: MIT OR Apache-2.0
 compatibility: Requires the crawl binary on PATH and network access to api.crawlapi.dev.
 metadata:
   author: crawlapi
-  version: "0.1.1"
+  version: "0.1.2"
 ---
 
 # crawl
@@ -32,6 +32,7 @@ If connected over MCP (`crawl mcp`), call the `login` tool instead; after the us
 | --- | --- | --- |
 | Read one page as markdown | `crawl "<url>" -o .crawlapi/page.md` | Writes clean markdown; omit `-o` only for short pages |
 | Extract structured data / tables / JSON-LD | `crawl "<url>" -f json` | Same price as markdown; fails with `NO_CONTENT` if no structured data |
+| Extract custom fields using a JSON Schema | `crawl "<url>" --schema product.json` | Implies `-f json`; prints `data.json.extracted` directly (also works with `-i` and `crawl site`) |
 | Get a page's links only | `crawl "<url>" --links --json` | Compact `{links, usage}` without markdown (`--links` alone prints one URL per line) |
 | Read a list of URLs | `crawl -i urls.txt -o pages/ --max-credits 200` | Paced to account limits; rerun the same command to resume |
 | Crawl a site or docs section | `crawl site "<url>" -o docs/ --max-pages 50 --include "/docs/**"` | Breadth-first on exact start host and port |
@@ -109,6 +110,6 @@ Every successful page costs 1 credit, shown in `usage.credits`. Failed pages and
 
 - `crawl help formats`, `crawl help environment`, `crawl help agents`
 - `crawl doctor` checks the install, `PATH`, credentials, and connection
-- Docs: https://docs.crawlapi.dev/cli
+- Docs: https://docs.crawlapi.dev/cli · Custom JSON: https://docs.crawlapi.dev/custom-json
 
 <!-- crawlapi-cli-skill -->

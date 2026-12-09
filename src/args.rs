@@ -14,12 +14,13 @@ use crate::config::parse_timeout;
 use crate::problem::Problem;
 use crate::wire::Format;
 
-const ABOUT: &str = "crawl — turn any web page into clean markdown or structured JSON";
+const ABOUT: &str = "crawl — web scraping CLI & MCP server for AI agents (markdown, JSON, schema)";
 
 const EXAMPLES: &str = "\
 Examples:
   crawl example.com                       markdown to stdout
   crawl news.ycombinator.com -f json      the page's data (JSON-LD, tables, product…)
+  crawl example.com --schema product.json extract fields matching a JSON Schema file
   crawl example.com --json | jq .usage    full result with credits and request id
   crawl -i urls.txt -o pages/             many pages to files; rerun to resume
   cat urls.txt | crawl -i - --json        stream one JSON result per line
@@ -81,6 +82,73 @@ pub struct PageArgs {
     /// The whole request's deadline, 1s–60s: 30s, 45000ms, 1m, or seconds [default: 30s]
     #[arg(short, long, value_parser = parse_timeout, value_name = "DURATION")]
     pub timeout: Option<u32>,
+
+    /// Extract fields matching this JSON Schema file (implies -f json)
+    #[arg(long, value_name = "FILE")]
+    pub schema: Option<PathBuf>,
+}
+
+const MAX_SCHEMA_BYTES: usize = 16 * 1024;
+const MAX_SCHEMA_FILE_READ_BYTES: u64 = 64 * 1024;
+
+/// Validate and load `--schema <FILE>` before any API call; implies `Format::Json`.
+pub fn load_schema(
+    page: &PageArgs,
+) -> Result<(Option<Format>, Option<serde_json::Value>), Problem> {
+    let Some(path) = page.schema.as_deref() else {
+        return Ok((page.format, None));
+    };
+    if page.format == Some(Format::Markdown) {
+        return Err(Problem::usage("--schema requires --format json."));
+    }
+    let meta = std::fs::metadata(path)
+        .map_err(|error| Problem::usage(format!("cannot read {}: {error}", path.display())))?;
+    if meta.is_dir() {
+        return Err(Problem::usage(format!(
+            "{} is a directory; --schema needs a JSON file.",
+            path.display()
+        )));
+    }
+    if meta.len() > MAX_SCHEMA_FILE_READ_BYTES {
+        return Err(Problem::usage(format!(
+            "{} is larger than {} KiB.",
+            path.display(),
+            MAX_SCHEMA_FILE_READ_BYTES / 1024
+        )));
+    }
+    let file = std::fs::File::open(path)
+        .map_err(|error| Problem::usage(format!("cannot read {}: {error}", path.display())))?;
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(
+        &mut std::io::Read::take(file, MAX_SCHEMA_FILE_READ_BYTES + 1),
+        &mut bytes,
+    )
+    .map_err(|error| Problem::usage(format!("cannot read {}: {error}", path.display())))?;
+    if bytes.len() as u64 > MAX_SCHEMA_FILE_READ_BYTES {
+        return Err(Problem::usage(format!(
+            "{} is larger than {} KiB.",
+            path.display(),
+            MAX_SCHEMA_FILE_READ_BYTES / 1024
+        )));
+    }
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| {
+        Problem::usage(format!("{} is not valid JSON: {error}", path.display()))
+    })?;
+    if !value.is_object() {
+        return Err(Problem::usage(format!(
+            "{} must contain a JSON Schema object.",
+            path.display()
+        )));
+    }
+    let compact_len = serde_json::to_vec(&value).map(|raw| raw.len()).unwrap_or(0);
+    if compact_len > MAX_SCHEMA_BYTES {
+        return Err(Problem::usage(format!(
+            "{} is larger than {} KiB.",
+            path.display(),
+            MAX_SCHEMA_BYTES / 1024
+        )));
+    }
+    Ok((Some(Format::Json), Some(value)))
 }
 
 #[derive(Args, Debug, Clone, Default)]
@@ -484,5 +552,66 @@ mod tests {
         assert_eq!(suggestion("logn").as_deref(), Some("login"));
         assert_eq!(suggestion("acount").as_deref(), Some("account"));
         assert_eq!(suggestion("banana"), None);
+    }
+
+    #[test]
+    fn schema_flag_loads_valid_json_implies_json_and_refuses_bad_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("product.json");
+        std::fs::write(
+            &good,
+            r#"{"type":"object","properties":{"title":{"type":"string"}}}"#,
+        )
+        .unwrap();
+
+        let (fmt, val) = load_schema(&PageArgs {
+            format: None,
+            timeout: None,
+            schema: Some(good.clone()),
+        })
+        .unwrap();
+        assert_eq!(fmt, Some(Format::Json));
+        assert!(val.unwrap().is_object());
+
+        let md_err = load_schema(&PageArgs {
+            format: Some(Format::Markdown),
+            timeout: None,
+            schema: Some(good),
+        })
+        .unwrap_err();
+        assert_eq!(md_err.exit(), crate::codes::Exit::Usage);
+
+        let arr = dir.path().join("arr.json");
+        std::fs::write(&arr, "[1,2,3]").unwrap();
+        let arr_err = load_schema(&PageArgs {
+            schema: Some(arr),
+            ..PageArgs::default()
+        })
+        .unwrap_err();
+        assert_eq!(arr_err.exit(), crate::codes::Exit::Usage);
+
+        let big = dir.path().join("big.json");
+        std::fs::write(&big, format!("{{\"a\":\"{}\"}}", "x".repeat(17 * 1024))).unwrap();
+        let big_err = load_schema(&PageArgs {
+            schema: Some(big),
+            ..PageArgs::default()
+        })
+        .unwrap_err();
+        assert_eq!(big_err.exit(), crate::codes::Exit::Usage);
+
+        // Pretty-printed > 16 KiB on disk whose compact JSON is < 16 KiB is accepted.
+        let pretty = dir.path().join("pretty.json");
+        let padded = format!(
+            "{{\n  \"type\": \"object\",\n  \"properties\": {{\n    \"title\": {{\"type\": \"string\"}}\n  }}\n}}{}",
+            " ".repeat(17 * 1024)
+        );
+        std::fs::write(&pretty, padded).unwrap();
+        let (p_fmt, p_val) = load_schema(&PageArgs {
+            schema: Some(pretty),
+            ..PageArgs::default()
+        })
+        .unwrap();
+        assert_eq!(p_fmt, Some(Format::Json));
+        assert!(p_val.unwrap().is_object());
     }
 }

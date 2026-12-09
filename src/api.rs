@@ -135,7 +135,13 @@ pub struct Scrape {
 /// carries no api envelope.
 #[cfg(feature = "remote")]
 pub trait Route: Send + Sync {
-    fn scrape(&self, url: &str, format: Format, timeout_ms: Option<u32>) -> Call;
+    fn scrape(
+        &self,
+        url: &str,
+        format: Format,
+        timeout_ms: Option<u32>,
+        schema: Option<&Value>,
+    ) -> Call;
     fn account(&self) -> Call;
     fn refused(&self, reply: &Reply, billable: bool) -> Problem;
 }
@@ -389,6 +395,18 @@ impl Client {
         timeout_ms: Option<u32>,
         retries: Retries,
     ) -> Scrape {
+        self.scrape_with_schema(url, format, timeout_ms, None, retries)
+            .await
+    }
+
+    pub async fn scrape_with_schema(
+        &self,
+        url: &str,
+        format: Format,
+        timeout_ms: Option<u32>,
+        schema: Option<&Value>,
+        retries: Retries,
+    ) -> Scrape {
         let (address, body, headers) = match &self.route {
             ApiRoute::Public => (
                 format!("{}/v1/scrape", self.api_url),
@@ -396,13 +414,14 @@ impl Client {
                     url,
                     format,
                     timeout: timeout_ms,
+                    schema,
                 })
                 .expect("scrape request serializes"),
                 Vec::<(&'static str, String)>::new(),
             ),
             #[cfg(feature = "remote")]
             ApiRoute::Routed(route) => {
-                let call = route.scrape(url, format, timeout_ms);
+                let call = route.scrape(url, format, timeout_ms, schema);
                 (call.address, call.body, call.headers)
             }
         };

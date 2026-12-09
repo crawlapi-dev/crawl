@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
 use tokio::task::JoinSet;
 
 use crate::api::{Client, MAX_RETRY_AFTER_S, RATE_LIMITED_ATTEMPTS, Retries, Scrape};
@@ -64,6 +65,7 @@ pub struct Run {
     pub client: Arc<Client>,
     pub format: Format,
     pub timeout_ms: Option<u32>,
+    pub schema: Option<Arc<Value>>,
     pub dir: Option<PathBuf>,
     pub journal: Option<Journal>,
     pub json: bool,
@@ -287,7 +289,15 @@ impl Engine {
         self.run.pace.take(now);
         let run = &self.run;
         let client = Arc::clone(&run.client);
-        tasks.spawn(fetch(client, run.format, run.timeout_ms, job, target));
+        let schema = run.schema.clone();
+        tasks.spawn(fetch(
+            client,
+            run.format,
+            run.timeout_ms,
+            schema,
+            job,
+            target,
+        ));
     }
 
     async fn settle<S: Source>(&mut self, source: &mut S, done: Done) -> Option<Stop> {
@@ -455,17 +465,20 @@ async fn fetch(
     client: Arc<Client>,
     format: Format,
     timeout_ms: Option<u32>,
+    schema: Option<Arc<Value>>,
     job: Job,
     target: Option<Target>,
 ) -> Done {
     let started = Instant::now();
-    let scrape = client.scrape(&job.url, format, timeout_ms, PACED).await;
+    let scrape = client
+        .scrape_with_schema(&job.url, format, timeout_ms, schema.as_deref(), PACED)
+        .await;
     let ms = started.elapsed().as_millis() as u64;
     let file = target.as_ref().map(|target| target.file.clone());
     let renamed = target.as_ref().is_some_and(|target| target.renamed);
     let written = match (&scrape.result, target) {
         (Ok(page), Some(Target { dir, file, .. })) => {
-            let text = page.scraped.data.text(format, true);
+            let text = page.scraped.data.text_for(format, true, schema.is_some());
             tokio::task::spawn_blocking(move || paths::save(&dir, &file, &text))
                 .await
                 .unwrap_or_else(|_| {
@@ -511,6 +524,7 @@ pub(crate) mod tests {
             client: Arc::new(Client::new(&settings, None, None, Backoff::PRODUCTION).unwrap()),
             format: Format::Markdown,
             timeout_ms: None,
+            schema: None,
             dir: None,
             journal,
             json: false,

@@ -11,6 +11,7 @@ use rmcp::model::CallToolResult;
 use rmcp::service::RequestContext;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
@@ -58,6 +59,8 @@ pub struct SiteInput {
     max_credits: Option<u64>,
     /// markdown (prose) or json (data only)
     pub format: Option<Format>,
+    /// JSON Schema (implies json)
+    pub schema: Option<serde_json::Map<String, Value>>,
     /// Include path globs, e.g. /blog/**
     include: Option<Vec<String>>,
     /// Exclude path globs
@@ -232,6 +235,7 @@ pub async fn crawl(
     connected: &Connected,
     mut site: Site,
     mut budget: Budget,
+    schema: Option<Arc<Value>>,
     context: &RequestContext<RoleServer>,
 ) -> Result<CallToolResult, Problem> {
     let settings = &connected.settings;
@@ -273,12 +277,15 @@ pub async fn crawl(
                 break;
             }
             let client = Arc::clone(&connected.client);
+            let schema_arg = schema.clone();
             let (format, timeout) = (settings.format, settings.timeout_ms);
             let order = started;
             started += 1;
             in_flight.insert(order, job.url.clone());
             tasks.spawn(async move {
-                let scrape = client.scrape(&job.url, format, timeout, api::READ).await;
+                let scrape = client
+                    .scrape_with_schema(&job.url, format, timeout, schema_arg.as_deref(), api::READ)
+                    .await;
                 (order, job, scrape.quota.concurrency, scrape.result)
             });
         }
@@ -331,22 +338,24 @@ pub async fn crawl(
                         Paged::omitted(fence::source(&page, &job.url))
                     }
                     Some(max_bytes) => {
-                        let mut paged = Paged::from_page_with_secret(
+                        let mut paged = Paged::from_page_for(
                             settings.format,
                             &job.url,
                             &page,
                             &nonce,
                             secret,
+                            schema.is_some(),
                         );
                         paged.cap_for_remote(max_bytes);
                         paged
                     }
-                    None => Paged::from_page_with_secret(
+                    None => Paged::from_page_for(
                         settings.format,
                         &job.url,
                         &page,
                         &nonce,
                         secret,
+                        schema.is_some(),
                     ),
                 };
                 drop(page);

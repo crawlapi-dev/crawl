@@ -1,10 +1,10 @@
 ---
 name: crawlapi
-description: Read public web pages, PDF or Office documents, and same-host docs sites as clean markdown or structured JSON using crawlapi MCP tools.
+description: Web scraping MCP tools for AI agents — scrape public web pages, PDFs, Office docs, YouTube videos, X posts, and same-host sites as clean markdown, structured JSON, or custom JSON Schema.
 license: MIT OR Apache-2.0
 metadata:
   author: crawlapi
-  version: "0.1.1"
+  version: "0.1.2"
 ---
 
 # crawlapi MCP
@@ -17,6 +17,7 @@ Read public `http`/`https` web pages, documents (PDF, Office, CSV, JSON, RSS/Ato
 | --- | --- | --- |
 | Read one page as markdown | `scrape` | Default format (`markdown`); returns clean readable prose and link count |
 | Extract structured data, tables, or JSON-LD | `scrape` with `format: "json"` | Structured data only (metadata, JSON-LD, embedded state, tables, links — no article body text; use `markdown` for prose). Same price; fails with `NO_CONTENT` if the page has no structured data |
+| Extract custom fields matching a JSON Schema | `scrape` or `site` with `schema` | Implies `format: "json"`; returns validated output in `data.json.extracted` (max 16 KiB schema) |
 | Read a docs section or same-host site | `site` | Breadth-first on exact start host and port; scope with `include`/`exclude` globs (e.g. `["/docs/**"]`), `max_pages` (default 10, max 50), `max_depth` (default 1, max 3), and `max_credits` (default 25, max 500) |
 | Check credit balance and rate limits | `account` | Free (0 credits); returns balance, held credits, rate limit, and concurrency |
 | Sign in via browser approval | `login` (when available) | Returns an approval link and `user_code`; no API key ever enters context |

@@ -39,6 +39,8 @@ pub struct ScrapeRequest<'a> {
     pub format: Format,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema: Option<&'a Value>,
 }
 
 /// The part of every api answer, success or failure, that says which it is.
@@ -96,6 +98,10 @@ impl ScrapeData {
     /// The page as the format asked for it, its markdown or its data as JSON, ending in a newline
     /// unless it is empty, so whatever is printed after it starts on a line of its own.
     pub fn text(&self, format: Format, pretty: bool) -> String {
+        self.text_for(format, pretty, false)
+    }
+
+    pub fn text_for(&self, format: Format, pretty: bool, prefer_extracted: bool) -> String {
         match format {
             Format::Markdown => {
                 let mut text = self.markdown.clone().unwrap_or_default();
@@ -105,7 +111,15 @@ impl ScrapeData {
                 text
             }
             Format::Json => {
-                let mut text = match &self.json {
+                let chosen = if prefer_extracted {
+                    self.json
+                        .as_ref()
+                        .and_then(|v| v.get("extracted"))
+                        .or(self.json.as_ref())
+                } else {
+                    self.json.as_ref()
+                };
+                let mut text = match chosen {
                     Some(value) if pretty => serde_json::to_string_pretty(value),
                     Some(value) => serde_json::to_string(value),
                     None if pretty => serde_json::to_string_pretty(&Value::Null),

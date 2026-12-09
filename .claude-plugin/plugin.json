@@ -1,8 +1,8 @@
 {
   "name": "crawlapi",
   "displayName": "crawlapi",
-  "version": "0.1.1",
-  "description": "Web scraping API, CLI & MCP server. Turn any URL, JS page, or PDF into clean markdown or JSON.",
+  "version": "0.1.2",
+  "description": "Web scraping API, CLI & MCP server for AI agents. Any URL, JS page, or PDF to markdown or JSON.",
   "author": {
     "name": "crawlapi",
     "email": "support@crawlapi.dev",
@@ -12,7 +12,7 @@
   "privacyPolicyUrl": "https://crawlapi.dev/privacy",
   "repository": "https://github.com/crawlapi-dev/crawl",
   "license": "MIT OR Apache-2.0",
-  "keywords": ["web-scraping", "web-scraping-api", "scrape-api", "url-to-markdown", "pdf-to-markdown", "markdown", "json", "mcp", "mcp-server", "crawler", "pdf", "ai-agents"],
+  "keywords": ["web-scraping", "web-scraping-api", "scrape-api", "url-to-markdown", "pdf-to-markdown", "json-schema", "structured-data", "markdown", "json", "mcp", "mcp-server", "crawler", "pdf", "ai-agents"],
   "mcpServers": {
     "crawlapi": {
       "type": "http",

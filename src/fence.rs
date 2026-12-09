@@ -307,7 +307,18 @@ impl Paged {
         nonce: &str,
         secret: Option<&str>,
     ) -> Paged {
-        let (page_source, clean) = clean_page_text(format, url, page, secret);
+        Paged::from_page_for(format, url, page, nonce, secret, false)
+    }
+
+    pub fn from_page_for(
+        format: Format,
+        url: &str,
+        page: &Page,
+        nonce: &str,
+        secret: Option<&str>,
+        prefer_extracted: bool,
+    ) -> Paged {
+        let (page_source, clean) = clean_page_text_for(format, url, page, secret, prefer_extracted);
         Paged::from_clean_text(&clean, &page_source, nonce, secret)
     }
 
@@ -403,6 +414,16 @@ pub fn clean_page_text(
     page: &Page,
     secret: Option<&str>,
 ) -> (String, String) {
+    clean_page_text_for(format, url, page, secret, false)
+}
+
+pub fn clean_page_text_for(
+    format: Format,
+    url: &str,
+    page: &Page,
+    secret: Option<&str>,
+    prefer_extracted: bool,
+) -> (String, String) {
     let data = &page.scraped.data;
     let page_source = source(page, url);
     let title = data
@@ -423,7 +444,9 @@ pub fn clean_page_text(
             Some(md) => std::borrow::Cow::Borrowed(md),
             None => std::borrow::Cow::Borrowed(""),
         },
-        Format::Json => std::borrow::Cow::Owned(data.text(Format::Json, false)),
+        Format::Json => {
+            std::borrow::Cow::Owned(data.text_for(Format::Json, false, prefer_extracted))
+        }
     };
     let header_len = if title.is_empty() {
         0

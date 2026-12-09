@@ -1394,3 +1394,67 @@ async fn a_cancelled_call_drops_its_request_at_once() {
     let pong = server.request("ping", json!({}));
     assert!(pong.get("result").is_some(), "{pong}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scrape_with_schema_returns_extracted_object_not_giant_embedded_blob() {
+    let rig = Rig::start().await;
+    let giant_blob = "x".repeat(30_000);
+    let schema = json!({
+        "type": "object",
+        "required": ["title", "price"],
+        "properties": {
+            "title": {"type": "string"},
+            "price": {"type": "number"}
+        }
+    });
+    Mock::given(method("POST"))
+        .and(path("/v1/scrape"))
+        .and(body_partial_json(json!({
+            "url": "https://shop.example/p",
+            "format": "json",
+            "schema": schema,
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "success": true,
+            "request_id": "req_schema",
+            "data": {
+                "metadata": {
+                    "title": "Coffee Grinder",
+                    "description": "",
+                    "language": "en",
+                    "status": 200,
+                    "final_url": "https://shop.example/p"
+                },
+                "links": [],
+                "json": {
+                    "tables": [],
+                    "jsonld": [],
+                    "embedded": [{"source": "next-data", "bytes": 30000, "value": giant_blob}],
+                    "extracted": {"title": "Coffee Grinder", "price": 89.5}
+                }
+            },
+            "usage": {"credits": 1, "remaining": 99}
+        })))
+        .mount(&rig.server)
+        .await;
+    let mut server = mcp(&rig, Some(KEY));
+
+    let call = server.call(
+        "scrape",
+        json!({"url": "https://shop.example/p", "schema": schema}),
+    );
+    let body = text(&call);
+    assert!(
+        body.contains(r#"{"price":89.5,"title":"Coffee Grinder"}"#)
+            || body.contains(r#""price":89.5"#),
+        "{body}"
+    );
+    assert!(
+        !body.contains(&"x".repeat(500)),
+        "giant embedded blob leaked: {body}"
+    );
+    assert!(
+        !body.contains("truncated=true"),
+        "extracted object should fit inline: {body}"
+    );
+}

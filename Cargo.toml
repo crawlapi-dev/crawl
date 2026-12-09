@@ -1,6 +1,6 @@
 [package]
 name = "crawlapi"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT OR Apache-2.0"
@@ -8,7 +8,7 @@ repository = "https://github.com/crawlapi-dev/crawl"
 homepage = "https://crawlapi.dev"
 documentation = "https://docs.crawlapi.dev/cli"
 readme = "README.md"
-description = "Turn any web page into clean markdown or structured JSON"
+description = "Web scraping API, CLI & MCP server for AI agents. Any URL, JS page, or PDF to markdown or JSON."
 keywords = ["scraping", "markdown", "mcp", "crawler", "cli"]
 categories = ["command-line-utilities", "web-programming::http-client"]
 include = [

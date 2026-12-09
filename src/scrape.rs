@@ -41,7 +41,16 @@ fn has_scheme(url: &str) -> bool {
 pub async fn run(session: &Session, typed: &str, read: &ReadArgs) -> Exit {
     let url = normalize(typed);
     let action = format!("read {}", report::shown_url(&url));
-    let settings = match session.settings(&read.page) {
+    let (resolved_format, schema) = match args::load_schema(&read.page) {
+        Ok(loaded) => loaded,
+        Err(problem) => return session.fail(Some(typed), &action, &problem),
+    };
+    let page_args = args::PageArgs {
+        format: resolved_format,
+        timeout: read.page.timeout,
+        schema: None,
+    };
+    let settings = match session.settings(&page_args) {
         Ok(settings) => settings,
         Err(problem) => return session.fail(Some(typed), &action, &problem),
     };
@@ -57,7 +66,13 @@ pub async fn run(session: &Session, typed: &str, read: &ReadArgs) -> Exit {
     let shown = progress::wanted(session.global.quiet, session.agent.is_some());
     let spinner = Progress::spinner(shown, &report::shown_url(&url));
     let started = Instant::now();
-    let scrape = client.scrape(&url, settings.format, settings.timeout_ms, api::READ);
+    let scrape = client.scrape_with_schema(
+        &url,
+        settings.format,
+        settings.timeout_ms,
+        schema.as_ref(),
+        api::READ,
+    );
     let result = tokio::select! {
         scrape = scrape => scrape.result,
         _ = tokio::signal::ctrl_c() => Err(Problem::interrupted(true)),
@@ -65,7 +80,15 @@ pub async fn run(session: &Session, typed: &str, read: &ReadArgs) -> Exit {
     spinner.finish();
     match result {
         Ok(page) => {
-            if let Err(problem) = present(session, typed, read, file, settings.format, &page) {
+            if let Err(problem) = present(
+                session,
+                typed,
+                read,
+                file,
+                settings.format,
+                schema.is_some(),
+                &page,
+            ) {
                 if let Some(prepared) = prepared {
                     prepared.cleanup();
                 }
@@ -104,6 +127,7 @@ fn present(
     read: &ReadArgs,
     file: Option<&Path>,
     format: Format,
+    has_schema: bool,
     page: &Page,
 ) -> Result<(), Problem> {
     let data = &page.scraped.data;
@@ -135,7 +159,7 @@ fn present(
         return emit(file, &text);
     }
     let pretty = file.is_some() || output::stdout_is_tty();
-    emit(file, &data.text(format, pretty))
+    emit(file, &data.text_for(format, pretty, has_schema))
 }
 
 fn emit(path: Option<&Path>, text: &str) -> Result<(), Problem> {

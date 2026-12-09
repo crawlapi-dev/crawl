@@ -228,7 +228,13 @@ pub async fn start(
             "-o names a file; several pages need a folder.",
         ));
     }
-    let settings = session.settings(page)?;
+    let (resolved_format, schema) = args::load_schema(page)?;
+    let page_args = PageArgs {
+        format: resolved_format,
+        timeout: page.timeout,
+        schema: None,
+    };
+    let settings = session.settings(&page_args)?;
     let client = session.client_for_mode(&settings, mode)?;
     let journal = output.map(Journal::open).transpose()?;
     let (per_minute, at_once, remaining) = match client.account().await {
@@ -248,6 +254,7 @@ pub async fn start(
         client: Arc::new(client),
         format: settings.format,
         timeout_ms: settings.timeout_ms,
+        schema: schema.map(Arc::new),
         dir: output.map(Path::to_owned),
         journal,
         json: session.global.json,

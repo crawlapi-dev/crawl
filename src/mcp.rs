@@ -39,8 +39,7 @@ pub const SERVER_NAME: &str = "crawlapi";
 #[cfg(feature = "remote")]
 pub const REGISTRY_NAME: &str = "dev.crawlapi/crawl";
 #[cfg(feature = "remote")]
-pub const SERVER_DESCRIPTION: &str =
-    "Read public web pages and documents as clean markdown or structured JSON.";
+pub const SERVER_DESCRIPTION: &str = "Web scraping API, CLI & MCP server for AI agents. Any URL, JS page, or PDF to markdown or JSON.";
 #[cfg(feature = "remote")]
 pub const REMOTE_PROTOCOL_VERSIONS: &[ProtocolVersion] = &[
     ProtocolVersion::V_2025_03_26,
@@ -56,14 +55,14 @@ const CACHE_TTL_MS: u64 = 3_600_000;
 pub const MCP_SKILL_URI: &str = "skill://crawlapi/SKILL.md";
 pub const MCP_SKILL: &str = include_str!("mcp_skill.md");
 const MCP_SKILL_NAME: &str = "crawlapi";
-const MCP_SKILL_DESCRIPTION: &str = "Read public web pages, PDF or Office documents, and same-host docs sites as clean markdown or structured JSON using crawlapi MCP tools.";
+const MCP_SKILL_DESCRIPTION: &str = "Web scraping MCP tools for AI agents — scrape public web pages, PDFs, Office docs, YouTube videos, X posts, and same-host sites as clean markdown, structured JSON, or custom JSON Schema.";
 const MCP_SKILL_LICENSE: &str = "MIT OR Apache-2.0";
 const MCP_SKILL_AUTHOR: &str = "crawlapi";
 const MCP_SKILL_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MARKDOWN_MIME_TYPE: &str = "text/markdown";
 const SIGNED_OUT: &str = "Not signed in to crawlapi. Call `login` to get a browser approval link for the user (or ask them to set CRAWLAPI_API_KEY).";
-const VALID_SCRAPE: &str = r#"{"url": "https://example.com", "format": "markdown"|"json", "timeout_ms": 1000..60000, "offset": 0}"#;
-const VALID_SITE: &str = r#"{"url": "https://example.com", "max_pages": 1..50, "max_depth": 0..3, "max_credits": 1..500, "format": "markdown"|"json", "include": ["/docs/**"], "exclude": ["/tag/**"]}"#;
+const VALID_SCRAPE: &str = r#"{"url": "https://example.com", "format": "markdown"|"json", "schema": {"type": "object", "properties": {...}}, "timeout_ms": 1000..60000, "offset": 0}"#;
+const VALID_SITE: &str = r#"{"url": "https://example.com", "max_pages": 1..50, "max_depth": 0..3, "max_credits": 1..500, "format": "markdown"|"json", "schema": {...}, "include": ["/docs/**"], "exclude": ["/tag/**"]}"#;
 const VALID_EMPTY: &str = "{}";
 
 #[cfg(feature = "remote")]
@@ -136,6 +135,7 @@ struct PageCacheKey {
     tenant: String,
     url: String,
     format: Format,
+    schema_key: String,
 }
 
 #[derive(Clone)]
@@ -445,15 +445,17 @@ where
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ScrapeInput {
-    /// Public URL: example.com or https://...
+    /// Public URL
     url: String,
-    /// markdown (prose) or json (data only)
+    /// markdown or json
     format: Option<Format>,
+    /// JSON Schema (implies json)
+    schema: Option<serde_json::Map<String, Value>>,
     /// Deadline ms (default 30000)
     #[schemars(range(min = 1000, max = 60000))]
     #[serde(default, deserialize_with = "opt_int")]
     timeout_ms: Option<u32>,
-    /// Byte offset to continue (0 credits cached)
+    /// Byte offset (0 credits cached)
     #[serde(default, deserialize_with = "opt_int")]
     offset: Option<usize>,
 }
@@ -605,6 +607,11 @@ fn lean(schema: &mut Value, strip_bounds: bool) {
     if object.get("default") == Some(&Value::Null) {
         object.remove("default");
     }
+    if object.get("additionalProperties").is_some_and(|v| {
+        v == &Value::Bool(true) || v.as_object().is_some_and(serde_json::Map::is_empty)
+    }) {
+        object.remove("additionalProperties");
+    }
     if strip_bounds {
         object.remove("minimum");
         object.remove("maximum");
@@ -617,6 +624,22 @@ fn lean(schema: &mut Value, strip_bounds: bool) {
             .collect();
         if let [only] = kept.as_slice() {
             object.insert("type".to_owned(), only.clone());
+        }
+    }
+    if let Some(Value::Array(branches)) = object.get("anyOf").cloned() {
+        let mut kept: Vec<Value> = branches
+            .into_iter()
+            .filter(|b| b.get("type").and_then(Value::as_str) != Some("null"))
+            .collect();
+        if kept.len() == 1
+            && let Value::Object(only) = kept.remove(0)
+        {
+            object.remove("anyOf");
+            for (k, v) in only {
+                object.entry(k).or_insert(v);
+            }
+            lean(schema, strip_bounds);
+            return;
         }
     }
     if let Some(Value::Array(values)) = object.get_mut("enum") {
@@ -665,7 +688,7 @@ fn build_core_tools(
     let mut site_tool = Tool::new(
         "site",
         format!(
-            "Crawl one host breadth-first (default {} pages, {} credits). Billed per page like scrape.",
+            "Crawl one host (default {} pages, {} credits).",
             mcp_site::DEFAULT_PAGES,
             mcp_site::DEFAULT_SITE_CREDITS,
         ),
@@ -701,8 +724,8 @@ fn tools() -> &'static [Tool] {
     static TOOLS: OnceLock<Vec<Tool>> = OnceLock::new();
     TOOLS.get_or_init(|| {
         let mut list = build_core_tools(
-            "Fetch public web URL or PDF/doc as markdown (prose) or json (data only, no prose). Cut at 16 KB/150 lines (full_output_path or offset). Failures cost 0.",
-            "Check credit balance, rate limits and active key (free).",
+            "Fetch public web URL or PDF/doc as markdown or json (optional schema). Cut at 16 KB/150 lines. Failures cost 0.",
+            "Check credit balance, limits, and active key (free).",
             false,
         );
         let auth = ToolAnnotations::new()
@@ -713,7 +736,7 @@ fn tools() -> &'static [Tool] {
         list.push(
             Tool::new(
                 "login",
-                "Sign in via browser approval link, or finish a pending approval. No key enters context.",
+                "Sign in via browser approval link, or finish pending approval.",
                 schema::<NoInput>(false),
             )
             .with_title("Sign In")
@@ -729,7 +752,7 @@ fn remote_tools() -> &'static [Tool] {
     static TOOLS: OnceLock<Vec<Tool>> = OnceLock::new();
     TOOLS.get_or_init(|| {
         build_core_tools(
-            "Fetch public web URL or PDF/doc as markdown (prose) or json (data only, no prose). Cut at 48 KB; pass offset=next_offset (0 credits cached). Failures cost 0.",
+            "Fetch public web URL or PDF/doc as markdown (prose) or json (data only, optional schema). Cut at 48 KB; pass offset=next_offset (0 credits cached). Failures cost 0.",
             "Check credit balance, rate limits and active auth (free).",
             true,
         )
@@ -1023,6 +1046,7 @@ impl Server {
                 let page = PageArgs {
                     format,
                     timeout: None,
+                    schema: None,
                 };
                 let settings = session.settings(&page)?;
                 let agent = self.agent_of(context);
@@ -1195,7 +1219,30 @@ impl Server {
                 "timeout_ms must be between 1000 and 60000. Valid: {VALID_SCRAPE}"
             )));
         }
-        let connected = self.connect(input.format, context).await?;
+        if input.schema.is_some() && input.format == Some(Format::Markdown) {
+            return Err(invalid(&format!(
+                "schema requires format=json. Valid: {VALID_SCRAPE}"
+            )));
+        }
+        let requested_format = if input.schema.is_some() {
+            Some(Format::Json)
+        } else {
+            input.format
+        };
+        let schema_val = input.schema.map(Value::Object);
+        let schema_key = match schema_val.as_ref() {
+            Some(v) => {
+                let raw = serde_json::to_string(v).unwrap_or_default();
+                if raw.len() > 16 * 1024 {
+                    return Err(invalid(&format!(
+                        "schema must be at most 16 KiB. Valid: {VALID_SCRAPE}"
+                    )));
+                }
+                raw
+            }
+            None => String::new(),
+        };
+        let connected = self.connect(requested_format, context).await?;
         let url = scrape::normalize(&input.url);
         let format = connected.settings.format;
         let offset = input.offset.unwrap_or(0);
@@ -1203,6 +1250,7 @@ impl Server {
             tenant: self.tenant_id(context),
             url: url.clone(),
             format,
+            schema_key,
         };
         if offset > 0
             && let Some(cached) = self.page_cache().get(&cache_key)
@@ -1232,15 +1280,26 @@ impl Server {
             );
         }
         let timeout_ms = input.timeout_ms.or(connected.settings.timeout_ms);
-        let call = connected.client.scrape(&url, format, timeout_ms, api::READ);
+        let call = connected.client.scrape_with_schema(
+            &url,
+            format,
+            timeout_ms,
+            schema_val.as_ref(),
+            api::READ,
+        );
         let mut page = tokio::select! {
             scrape = call => scrape.result?,
             () = context.ct.cancelled() => return Err(Problem::interrupted(true)),
         };
         page.drop_raw();
         let elapsed_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
-        let (page_source, clean_text) =
-            fence::clean_page_text(format, &url, &page, connected.scrub_token());
+        let (page_source, clean_text) = fence::clean_page_text_for(
+            format,
+            &url,
+            &page,
+            connected.scrub_token(),
+            schema_val.is_some(),
+        );
         let usage = &page.scraped.usage;
         self.page_cache()
             .record_remaining(&cache_key.tenant, usage.remaining);
@@ -1296,8 +1355,29 @@ impl Server {
         context: &RequestContext<RoleServer>,
     ) -> Result<CallToolResult, Problem> {
         let input: SiteInput = parse(arguments, "site", VALID_SITE)?;
+        if input.schema.is_some() && input.format == Some(Format::Markdown) {
+            return Err(invalid(&format!(
+                "schema requires format=json. Valid: {VALID_SITE}"
+            )));
+        }
+        let requested_format = if input.schema.is_some() {
+            Some(Format::Json)
+        } else {
+            input.format
+        };
+        let schema_val = match input.schema.clone().map(Value::Object) {
+            Some(v) => {
+                if serde_json::to_string(&v).is_ok_and(|raw| raw.len() > 16 * 1024) {
+                    return Err(invalid(&format!(
+                        "schema must be at most 16 KiB. Valid: {VALID_SITE}"
+                    )));
+                }
+                Some(Arc::new(v))
+            }
+            None => None,
+        };
         let (site, budget) = mcp_site::start(&input, VALID_SITE)?;
-        let connected = self.connect(input.format, context).await?;
+        let connected = self.connect(requested_format, context).await?;
         #[cfg(feature = "remote")]
         let _site_permit = match &self.mode {
             ServerMode::RemoteHttp(remote) => {
@@ -1317,7 +1397,7 @@ impl Server {
             }
             ServerMode::Stdio(_) => None,
         };
-        mcp_site::crawl(&connected, site, budget, context).await
+        mcp_site::crawl(&connected, site, budget, schema_val, context).await
     }
 
     async fn account(
@@ -1809,6 +1889,7 @@ mod tests {
             tenant: tenant.to_owned(),
             url: url.to_owned(),
             format: Format::Markdown,
+            schema_key: String::new(),
         };
         let now = Instant::now();
 

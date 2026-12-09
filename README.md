@@ -1,14 +1,16 @@
-# crawl
+# crawl — Web Scraping CLI & MCP Server for AI Agents
 
-[Docs](https://docs.crawlapi.dev/cli) · [Hosted MCP](https://docs.crawlapi.dev/mcp) · [Website](https://crawlapi.dev) · [Privacy](https://crawlapi.dev/privacy) · [Security](https://crawlapi.dev/security#reporting-a-weakness) · [License](#license)
+[Docs](https://docs.crawlapi.dev/cli) · [Hosted MCP](https://docs.crawlapi.dev/mcp) · [Custom JSON](https://docs.crawlapi.dev/custom-json) · [AI Frameworks](https://docs.crawlapi.dev/ai-frameworks) · [Website](https://crawlapi.dev) · [Privacy](https://crawlapi.dev/privacy) · [Security](https://crawlapi.dev/security#reporting-a-weakness) · [License](#license)
 
-The standalone CLI and local MCP server for [crawlapi](https://crawlapi.dev). Read JavaScript-rendered web pages, PDFs, Office documents, CSV/JSON/RSS feeds, X posts, and YouTube videos as clean markdown or structured JSON from your terminal or coding agent.
+The standalone web scraping CLI and local MCP server for AI agents and developers, powered by [crawlapi](https://crawlapi.dev) — one web scraping API that converts any public URL into clean markdown or structured JSON.
 
-One native Rust binary with no runtime dependencies. `stdout` carries only the page; receipts, progress, and errors go to `stderr`.
+Turn JavaScript-rendered web pages, protected sites, PDFs (up to 300 pages), Office documents, CSV/JSON/RSS feeds, YouTube transcripts, and X posts into LLM-ready markdown, normalized JSON, or custom fields validated against your JSON Schema. One native Rust binary with no runtime dependencies; `stdout` carries only the page while receipts, progress, and errors go to `stderr`.
 
 ```bash
-crawl example.com                          # markdown on stdout
+crawl example.com                          # URL to clean markdown on stdout
 crawl news.ycombinator.com -f json         # structured object, tables, JSON-LD, embedded state
+crawl example.com --schema product.json    # extract fields matching a JSON Schema file
+crawl https://arxiv.org/pdf/1706.03762     # PDF to markdown (up to 300 pages)
 crawl news.ycombinator.com --links         # page links, one per line
 crawl news.ycombinator.com --links --json  # compact JSON with links and usage
 crawl example.com --json | jq .usage       # full API response with credits and request id
@@ -19,6 +21,16 @@ crawl site docs.example.com -o docs/       # crawl a same-host site breadth firs
 ```
 
 Global flags (`--json`, `-q`, `--no-color`) work before or after any command.
+
+## What it extracts
+
+| Surface | Example | Output |
+| --- | --- | --- |
+| **URL to markdown** | `crawl example.com` | Clean prose, headings, fenced code blocks, tables, and resolved links |
+| **Structured JSON** | `crawl news.ycombinator.com -f json` | Normalized entities (article, product, job, recipe, video, post), tables, JSON-LD, and embedded state |
+| **Custom JSON Schema** | `crawl example.com --schema product.json` | Exact custom fields, nested objects, and item lists validated against your JSON Schema (`data.json.extracted`) |
+| **PDFs & documents** | `crawl https://arxiv.org/pdf/1706.03762` | Text-layer PDFs up to 300 pages, DOCX, XLSX, PPTX, ODT, EPUB, RTF, CSV, and RSS/Atom feeds |
+| **YouTube & X** | `crawl https://www.youtube.com/watch?v=...` | Timed YouTube transcripts, chapters, and metadata; public X posts, threads, quotes, and replies |
 
 ## Install
 
@@ -48,7 +60,7 @@ Credentials stay out of shell history and are saved locally in `credentials.toml
 
 ### Hosted MCP server (zero install)
 
-Connect any MCP client directly to **`https://mcp.crawlapi.dev/mcp`** with browser OAuth sign-in and no API keys in config files:
+Connect any MCP client directly to **`https://mcp.crawlapi.dev/mcp`** with browser OAuth sign-in and no API keys in config files (one-click install for [Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=crawlapi&config=eyJ1cmwiOiJodHRwczovL21jcC5jcmF3bGFwaS5kZXYvbWNwIn0%3D) and [VS Code](https://vscode.dev/redirect/mcp/install?name=crawlapi&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.crawlapi.dev%2Fmcp%22%7D)):
 
 ```bash
 claude mcp add --transport http --scope user crawlapi https://mcp.crawlapi.dev/mcp && claude mcp login crawlapi
@@ -70,7 +82,7 @@ gemini extensions install https://github.com/crawlapi-dev/crawl
 }
 ```
 
-The hosted server exposes `scrape`, `site`, and `account` over OAuth 2.1 (or a `Bearer` API key). This repository also ships plugin manifests for Claude Code (`.claude-plugin/plugin.json`), Agent Plugins 1.0 / Codex / Antigravity (`plugin.json`, `mcp.json`, `mcp_config.json`), Cursor / Grok (`.cursor-plugin/plugin.json`), Gemini CLI (`gemini-extension.json`), and the Official MCP Registry (`server.json`). Page text is fenced as untrusted data before reaching your model, long pages paginate via `offset` / `next_offset`, and long `site` crawls return every page fetched so far if the time budget ends.
+The hosted server exposes `scrape`, `site`, and `account` over OAuth 2.1 (or a `Bearer` API key), with optional `schema` on `scrape` and `site` for custom JSON extraction. This repository also ships plugin manifests for Claude Code (`.claude-plugin/plugin.json`), Agent Plugins 1.0 / Codex / Antigravity (`plugin.json`, `mcp.json`, `mcp_config.json`), Cursor / Grok (`.cursor-plugin/plugin.json`), Gemini CLI (`gemini-extension.json`), and the Official MCP Registry (`server.json`). Page text is fenced as untrusted data before reaching your model, long pages paginate via `offset` / `next_offset`, and long `site` crawls return every page fetched so far if the time budget ends.
 
 ### Local MCP (`crawl mcp`) and agent skill
 

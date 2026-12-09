@@ -241,6 +241,8 @@ jobs:
           \`\`\`
 
           Verify a download: \`sha256sum --ignore-missing -c SHA256SUMS\`, or \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`.
+
+          Docs: https://docs.crawlapi.dev/cli · Changelog: https://docs.crawlapi.dev/changelog
           NOTES
           if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "crawl $version" --notes-file "$RUNNER_TEMP/notes.md"
@@ -298,7 +300,7 @@ jobs:
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           cat > crawlapi.rb <<FORMULA
           class Crawlapi < Formula
-            desc "Turn any web page into clean markdown or structured JSON"
+            desc "Web scraping CLI & MCP server for AI agents (markdown, JSON, PDFs, schema)"
             homepage "https://crawlapi.dev"
             version "$version"
             license any_of: ["MIT", "Apache-2.0"]
