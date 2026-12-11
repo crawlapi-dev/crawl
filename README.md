@@ -46,6 +46,17 @@ The install scripts support resumable downloads, pin a single release before fet
 
 Every release publishes `SHA256SUMS` and a GitHub build provenance attestation; see [SECURITY.md](https://github.com/crawlapi-dev/crawl/blob/main/SECURITY.md) for verification commands.
 
+## Upgrade
+
+```bash
+crawl upgrade                                       # detect install method and upgrade in place
+crawl upgrade --check                               # check for a newer version without installing
+```
+
+`crawl upgrade` (alias `crawl update`) checks how the binary was installed and upgrades through that same channel — a resumable, SHA-256-verified atomic swap for standalone installs, or delegating directly to Homebrew (`brew upgrade crawlapi-dev/tap/crawlapi`), npm/pnpm/bun/yarn (`npm install -g crawlapi@latest`), or Cargo (`cargo install crawlapi --locked`) so you never end up with duplicate binaries on `PATH`. For one-off runs, use `npx crawlapi@latest`.
+
+Saved credentials stay intact across upgrades, and `crawl doctor` warns when your installed version is behind the latest release. If an AI agent is running `crawl mcp`, restart the agent after upgrading so it loads the new binary.
+
 ## Sign in
 
 ```bash
@@ -109,7 +120,7 @@ gemini mcp add -s user crawlapi crawl mcp           # Gemini CLI
 | `crawl usage [--days N \| --from D --to D] [--by-domain]` | Daily or per-domain request and credit totals |
 | `crawl requests [--days N \| --from D --to D] [--limit 1-100]` | Latest requests, newest first |
 | `crawl billing packs` · `buy PACK` · `purchases` · `auto-top-up` | Packs on sale, Stripe checkout link, purchase history, and auto top-up state |
-| `crawl doctor` · `crawl completions SHELL` | Verify install/key/API; print shell completions (`bash`, `zsh`, `fish`, `powershell`, `elvish`) |
+| `crawl doctor` · `crawl upgrade` · `crawl completions SHELL` | Verify install/version/key/API; upgrade through the active install channel (`--check`); print shell completions (`bash`, `zsh`, `fish`, `powershell`, `elvish`) |
 
 ## Many pages and sites
 

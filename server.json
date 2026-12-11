@@ -3,7 +3,7 @@
   "name": "dev.crawlapi/crawl",
   "title": "crawlapi",
   "description": "Web scraping API, CLI & MCP server for AI agents. Any URL, JS page, or PDF to markdown or JSON.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "websiteUrl": "https://crawlapi.dev",
   "repository": {
     "url": "https://github.com/crawlapi-dev/crawl",
@@ -32,7 +32,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "crawlapi",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "runtimeHint": "npx",
       "packageArguments": [
         {

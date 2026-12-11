@@ -265,7 +265,7 @@ pub async fn start(
             spent: 0,
         },
         remaining,
-        progress: Progress::bar(shown, total),
+        progress: Progress::bar(shown, session.global.quiet, total),
     })
 }
 

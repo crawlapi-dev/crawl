@@ -393,8 +393,17 @@ impl Engine {
                 Cost::Unknown => " · cost unknown".to_owned(),
                 Cost::None | Cost::Zero => String::new(),
             };
+            let retry = if problem.retryable {
+                if self.journal.is_some() {
+                    " · retryable (rerun to retry)"
+                } else {
+                    " · retryable"
+                }
+            } else {
+                ""
+            };
             let line = format!(
-                "{} — {}: {}{charged}",
+                "{} — {}: {}{charged}{retry}",
                 report::shown_url(&job.url),
                 problem.code,
                 problem.message

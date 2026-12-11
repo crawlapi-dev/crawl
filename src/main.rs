@@ -11,7 +11,7 @@ use crawlapi::problem::Problem;
 use crawlapi::session::{self, Session};
 use crawlapi::{
     account, agent, batch, billing, doctor, help, keys, mcp, output, report, scrape, setup, site,
-    skill, usage,
+    skill, upgrade, usage,
 };
 
 fn main() -> ExitCode {
@@ -62,6 +62,7 @@ async fn run(session: Session, cli: Cli) -> Exit {
         Some(Command::Skill(command)) => skill::run(session, &command),
         Some(Command::Setup { project }) => setup::run(session, project),
         Some(Command::Doctor) => doctor::run(session).await,
+        Some(Command::Upgrade { check, force }) => upgrade::run(session, check, force).await,
         Some(Command::Help { topic }) => help::run(session, &topic),
         None if cli.urls.is_empty() && cli.read.input.is_none() => {
             let _ = Cli::command().print_help();

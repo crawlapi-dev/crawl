@@ -4,7 +4,7 @@ description: Web scraping MCP tools for AI agents — scrape public web pages, P
 license: MIT OR Apache-2.0
 metadata:
   author: crawlapi
-  version: "0.1.2"
+  version: "0.1.3"
 ---
 
 # crawlapi MCP

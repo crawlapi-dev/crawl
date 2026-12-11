@@ -26,7 +26,8 @@ Examples:
   cat urls.txt | crawl -i - --json        stream one JSON result per line
   crawl site docs.example.com -o docs/    a site's pages, following its links
   crawl login                             sign in from the browser
-  crawl setup                             teach AI agents to use crawl (skill and MCP)";
+  crawl setup                             teach AI agents to use crawl (skill and MCP)
+  crawl upgrade                           upgrade crawl using the same install method";
 
 const FOOTER: &str = "\
 Exit codes: 0 ok · 1 bug · 2 usage · 3 auth · 4 credits · 5 page failed (final)
@@ -298,6 +299,16 @@ pub enum Command {
     },
     /// Check the install, PATH, key and connection
     Doctor,
+    /// Check for updates and upgrade crawl through the same channel it was installed with
+    #[command(visible_alias = "update")]
+    Upgrade {
+        /// Check for a newer version without installing
+        #[arg(long)]
+        check: bool,
+        /// Reinstall even if already on the latest version
+        #[arg(long, conflicts_with = "check")]
+        force: bool,
+    },
     /// Help on a command, or a topic: exit-codes, environment, formats, agents
     Help {
         #[arg(value_name = "COMMAND|TOPIC")]

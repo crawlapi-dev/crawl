@@ -135,7 +135,12 @@ pub fn exit_of(stop: Option<Stop>, tally: &Tally) -> Exit {
 }
 
 pub fn progress_line(tally: &Tally) -> String {
-    format!("{} failed · {} skipped", tally.failed, tally.skipped())
+    format!(
+        "{} read · {} failed · {} skipped",
+        report::grouped(tally.ok),
+        report::grouped(tally.failed),
+        report::grouped(tally.skipped())
+    )
 }
 
 #[cfg(test)]

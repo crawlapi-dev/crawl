@@ -5,7 +5,7 @@ license: MIT OR Apache-2.0
 compatibility: Requires the crawl binary on PATH and network access to api.crawlapi.dev.
 metadata:
   author: crawlapi
-  version: "0.1.2"
+  version: "0.1.3"
 ---
 
 # crawl
@@ -109,7 +109,8 @@ Every successful page costs 1 credit, shown in `usage.credits`. Failed pages and
 ## More
 
 - `crawl help formats`, `crawl help environment`, `crawl help agents`
-- `crawl doctor` checks the install, `PATH`, credentials, and connection
+- `crawl doctor` checks the install, version, `PATH`, credentials, and connection
+- `crawl upgrade` (or `crawl upgrade --check`) upgrades `crawl` through its active install channel; restart agents running `crawl mcp` after upgrading
 - Docs: https://docs.crawlapi.dev/cli · Custom JSON: https://docs.crawlapi.dev/custom-json
 
 <!-- crawlapi-cli-skill -->

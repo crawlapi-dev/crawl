@@ -41,27 +41,38 @@ fn check(name: &'static str, status: Status, detail: impl Into<String>) -> Check
 
 pub async fn run(session: &Session) -> Exit {
     let me = std::env::current_exe().ok();
-    let mut checks = vec![
-        check(
-            "version",
-            Status::Pass,
-            format!(
-                "crawl {} ({})",
-                env!("CARGO_PKG_VERSION"),
-                me.as_deref()
-                    .map_or_else(|| "unknown path".to_owned(), |me| me.display().to_string())
-            ),
-        ),
-        path_check(me.as_deref()),
-    ];
-    let exit = match session.settings(&PageArgs::default()) {
-        Ok(settings) => credentials_and_api(session, &settings, &mut checks).await,
-        Err(problem) => {
-            checks.push(check("settings", Status::Fail, problem.message.clone()));
-            checks.push(check("api", Status::Skip, "skipped (settings invalid)"));
-            Exit::Usage
+    let method = me
+        .as_deref()
+        .map(crate::upgrade::detect_install)
+        .unwrap_or(crate::upgrade::InstallMethod::Standalone);
+    let settings_res = session.settings(&PageArgs::default());
+    let skip_release_check = settings_res.as_ref().is_ok_and(|s| is_loopback(&s.api_url));
+    let release_fut = async {
+        if skip_release_check {
+            None
+        } else {
+            crate::upgrade::latest_version_quick().await
         }
     };
+    let mut api_checks = Vec::new();
+    let (latest, exit) = match settings_res {
+        Ok(settings) => {
+            tokio::join!(
+                release_fut,
+                credentials_and_api(session, &settings, &mut api_checks)
+            )
+        }
+        Err(problem) => {
+            api_checks.push(check("settings", Status::Fail, problem.message.clone()));
+            api_checks.push(check("api", Status::Skip, "skipped (settings invalid)"));
+            (release_fut.await, Exit::Usage)
+        }
+    };
+    let mut checks = vec![
+        version_check(me.as_deref(), method, latest.as_deref()),
+        path_check(me.as_deref()),
+    ];
+    checks.extend(api_checks);
     if session.global.json {
         output::json(&json!({"ok": exit == Exit::Ok, "checks": checks}));
     } else {
@@ -80,6 +91,43 @@ pub async fn run(session: &Session) -> Exit {
         output::answer(&lines);
     }
     exit
+}
+
+fn is_loopback(origin: &str) -> bool {
+    url::Url::parse(origin)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .is_some_and(|h| matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1" | "[::1]"))
+}
+
+fn version_check(
+    me: Option<&Path>,
+    method: crate::upgrade::InstallMethod,
+    latest: Option<&str>,
+) -> Check {
+    let current = env!("CARGO_PKG_VERSION");
+    let loc = me.map_or_else(|| "unknown path".to_owned(), |p| p.display().to_string());
+    if let Some(latest) = latest
+        && crate::upgrade::is_newer(current, latest)
+    {
+        let hint = method
+            .command_hint()
+            .map(|cmd| format!("run `{cmd}`"))
+            .unwrap_or_else(|| "upgrade via your package manager".to_owned());
+        return check(
+            "version",
+            Status::Warn,
+            format!(
+                "crawl {current} → {latest} available ({}: {loc}; {hint})",
+                method.label()
+            ),
+        );
+    }
+    check(
+        "version",
+        Status::Pass,
+        format!("crawl {current} ({}: {loc})", method.label()),
+    )
 }
 
 async fn credentials_and_api(

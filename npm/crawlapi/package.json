@@ -1,6 +1,6 @@
 {
   "name": "crawlapi",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "mcpName": "dev.crawlapi/crawl",
   "description": "Web scraping API, CLI & MCP server for AI agents. Any URL, JS page, or PDF to markdown or JSON.",
   "license": "MIT OR Apache-2.0",
@@ -45,11 +45,11 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "@crawlapi/cli-darwin-arm64": "0.1.2",
-    "@crawlapi/cli-darwin-x64": "0.1.2",
-    "@crawlapi/cli-linux-x64-musl": "0.1.2",
-    "@crawlapi/cli-linux-arm64-musl": "0.1.2",
-    "@crawlapi/cli-win32-x64": "0.1.2",
-    "@crawlapi/cli-win32-arm64": "0.1.2"
+    "@crawlapi/cli-darwin-arm64": "0.1.3",
+    "@crawlapi/cli-darwin-x64": "0.1.3",
+    "@crawlapi/cli-linux-x64-musl": "0.1.3",
+    "@crawlapi/cli-linux-arm64-musl": "0.1.3",
+    "@crawlapi/cli-win32-x64": "0.1.3",
+    "@crawlapi/cli-win32-arm64": "0.1.3"
   }
 }

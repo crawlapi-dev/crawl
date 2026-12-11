@@ -36,6 +36,7 @@ pub mod site;
 pub mod skill;
 pub mod table;
 pub mod tally;
+pub mod upgrade;
 pub mod usage;
 pub mod wire;
 
