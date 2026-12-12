@@ -46,7 +46,10 @@ pub async fn run(session: &Session) -> Exit {
         .map(crate::upgrade::detect_install)
         .unwrap_or(crate::upgrade::InstallMethod::Standalone);
     let settings_res = session.settings(&PageArgs::default());
-    let skip_release_check = settings_res.as_ref().is_ok_and(|s| is_loopback(&s.api_url));
+    let skip_release_check = match &settings_res {
+        Ok(s) => is_loopback(&s.api_url),
+        Err(_) => true,
+    };
     let release_fut = async {
         if skip_release_check {
             None

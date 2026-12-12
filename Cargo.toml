@@ -78,9 +78,12 @@ wiremock = "0.6"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
-opt-level = 3
-lto = "fat"
-codegen-units = 1
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
 panic = "abort"
 strip = "symbols"
